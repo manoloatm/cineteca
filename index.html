@@ -145,8 +145,10 @@
           <select id="recoProvider" class="input"></select>
         </label>
         <label class="grow">Modelo
-          <input id="recoModel" class="input" list="recoModelList" autocomplete="off">
-          <datalist id="recoModelList"></datalist>
+          <div class="ac-wrap">
+            <input id="recoModel" class="input" autocomplete="off" spellcheck="false" placeholder="Escribe para buscar…">
+            <div class="ac" id="recoModelAc"></div>
+          </div>
         </label>
       </div>
       <div id="recoKeyWarn" class="warn" hidden></div>
