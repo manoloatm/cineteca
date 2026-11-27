@@ -57,73 +57,41 @@ async function ensureModels(p, force = false) {
   catch (e) { modelStatus[p] = '⚠️ No se pudo cargar la lista: ' + e.message; }
 }
 
-/** Campo de modelo con autocompletar: filtra por las letras escritas (varias palabras = todas deben aparecer). */
-function modelPicker(input, box, getP, onCommit) {
-  let items = [], sel = -1, typed = false, committed = input.value;
-  const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const close = () => { box.classList.remove('open'); box.innerHTML = ''; sel = -1; };
-  const render = () => {
+/** Rellena un <select> nativo con los modelos (los de tu cuenta + sugeridos) y marca el actual. */
+function fillModelSelect(sel, p) {
+  const cur = getModel(p);
+  const loaded = modelsCache[p] || [];
+  const presets = PROVIDERS[p].presets.filter(m => !loaded.includes(m));
+  const opt = id => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(id)}</option>`;
+  let html = '';
+  if (!loaded.includes(cur) && !presets.includes(cur)) html += opt(cur);
+  if (loaded.length) html += `<optgroup label="Modelos de tu cuenta">${loaded.map(opt).join('')}</optgroup>`;
+  if (presets.length) html += `<optgroup label="Sugeridos">${presets.map(opt).join('')}</optgroup>`;
+  if (modelStatus[p] === 'loading') html += '<option disabled>Cargando modelos de tu cuenta…</option>';
+  html += '<option value="__custom">✏️ Otro (escribir nombre)…</option>';
+  sel.innerHTML = html;
+  sel.value = cur;
+}
+/** Carga los modelos de la cuenta y vuelve a rellenar el desplegable cuando lleguen. */
+function loadModelSelect(sel, getP, force = false) {
+  const p = getP();
+  const pr = ensureModels(p, force);
+  fillModelSelect(sel, p);
+  return pr.then(() => { if (getP() === p) fillModelSelect(sel, p); });
+}
+function bindModelSelect(sel, getP, onChange) {
+  sel.addEventListener('change', () => {
     const p = getP();
-    const toks = (typed ? input.value : '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const loaded = modelsCache[p] || [];
-    const all = [...new Set([...loaded, ...PROVIDERS[p].presets])];
-    items = all.filter(id => toks.every(t => id.toLowerCase().includes(t)));
-    if (toks.length) items.sort((a, b) => b.toLowerCase().startsWith(toks[0]) - a.toLowerCase().startsWith(toks[0]));
-    const total = items.length;
-    items = items.slice(0, 100);
-    if (sel >= items.length) sel = items.length - 1;
-    const re = toks.length ? new RegExp(toks.map(escRe).join('|'), 'gi') : null;
-    const st = modelStatus[p];
-    const head = st === 'loading' ? '<span class="spin sm"></span> Cargando los modelos de tu cuenta…'
-      : st ? esc(st)
-        : loaded.length ? (toks.length ? `${total} de ${all.length} modelos` : `${all.length} modelos · escribe para filtrar`) : '';
-    const cur = getModel(p);
-    box.innerHTML = (head ? `<div class="ac-head">${head}</div>` : '') + (items.length
-      ? items.map((id, i) => `<div class="ac-item model ${i === sel ? 'sel' : ''}" data-i="${i}"><span class="mid">${re ? esc(id).replace(re, m => `<mark>${m}</mark>`) : esc(id)}</span>${id === cur ? '<b class="cur">✓</b>' : ''}${!loaded.includes(id) ? '<small>sugerido</small>' : ''}</div>`).join('')
-      : `<div class="ac-empty">Ningún modelo contiene «${esc(input.value.trim())}». Si existe, pulsa Enter para usarlo igualmente.</div>`);
-    box.classList.add('open');
-    box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
-  };
-  const commit = v => {
-    v = v.trim();
-    if (!v) { input.value = committed || getModel(getP()); return; }
-    input.value = v;
-    if (v !== committed) { committed = v; onCommit(v); }
-  };
-  const pick = id => { commit(id); close(); input.blur(); };
-
-  input.addEventListener('focus', async () => {
-    // Se vacía el campo para escribir desde cero; el modelo actual queda como texto de ayuda.
-    committed = input.value || committed; typed = false; sel = -1;
-    input.placeholder = committed || 'Escribe para buscar…';
-    input.value = '';
-    const p = getP();
-    const pr = ensureModels(p);
-    render();
-    await pr;
-    if (document.activeElement === input && getP() === p) render();
+    let v = sel.value;
+    if (v === '__custom') {
+      v = (prompt('Escribe el nombre exacto del modelo:', getModel(p)) || '').trim();
+      if (!v) { fillModelSelect(sel, p); return; }
+    }
+    settings.models[p] = v;
+    saveSettings();
+    fillModelSelect(sel, p);
+    onChange?.(v);
   });
-  input.addEventListener('input', () => { typed = true; sel = -1; render(); });
-  input.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); if (!box.classList.contains('open')) render(); sel = Math.min(sel + 1, items.length - 1); render(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); render(); }
-    else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (sel >= 0 && items[sel]) pick(items[sel]);
-      else if (typed && items.length === 1) pick(items[0]);
-      else { commit(input.value); close(); input.blur(); }
-    } else if (e.key === 'Escape') { e.stopPropagation(); input.value = committed; close(); input.blur(); }
-  });
-  box.addEventListener('mousedown', e => {
-    const el = e.target.closest('.ac-item');
-    if (el) { e.preventDefault(); pick(items[+el.dataset.i]); }
-  });
-  input.addEventListener('blur', () => setTimeout(() => {
-    if (document.activeElement === input) return;
-    commit(input.value);
-    close();
-  }, 150));
-  return { refresh: () => { if (document.activeElement === input) render(); } };
 }
 const providerOptions = sel => Object.entries(PROVIDERS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v.label)}</option>`).join('');
 
@@ -788,12 +756,11 @@ function renderRecoHistory() {
 function renderRecoModelUI() {
   const p = settings.provider;
   $('#recoProvider').innerHTML = providerOptions(p);
-  $('#recoModel').value = getModel(p);
+  loadModelSelect($('#recoModel'), () => settings.provider);
   const missing = p !== 'ollama' && !settings.keys[p];
   $('#recoKeyWarn').hidden = !missing;
   $('#recoKeyWarn').innerHTML = missing ? `Falta tu API key de ${esc(PROVIDERS[p].label)}. <button class="link" id="recoGoSettings">Añadirla en Ajustes</button>` : '';
   if (missing) $('#recoGoSettings').onclick = () => openSettings();
-  else ensureModels(p); // precarga la lista en segundo plano
 }
 function renderRecoChips() {
   $('#moodChips').innerHTML = MOODS.map(([i, t]) => `<button class="chip ${reco.moods.has(t) ? 'on' : ''}" data-mood="${esc(t)}">${i} ${esc(t)}</button>`).join('');
@@ -820,20 +787,24 @@ function renderProviderFields() {
          <p class="muted small">Consíguela en <a href="${P.keyUrl}" target="_blank" rel="noopener">${P.keyUrl.replace('https://', '')}</a>.</p>`}
     <label class="lbl" for="setModel">Modelo</label>
     <div class="row">
-      <div class="ac-wrap grow"><input class="input" id="setModel" autocomplete="off" spellcheck="false" placeholder="Escribe para buscar…" value="${esc(getModel(p))}"><div class="ac" id="setModelAc"></div></div>
+      <select class="input grow" id="setModel"></select>
       <button class="btn" id="loadModels" type="button" title="Volver a cargar la lista de modelos">↻</button>
     </div>
-    <p class="muted small" id="modelsInfo">Pulsa en el campo y escribe letras del modelo (p. ej. «sonnet», «flash», «gpt 5 mini») para filtrar.</p>`;
-  $('#setKey')?.addEventListener('change', e => { settings.keys[p] = e.target.value.trim(); saveSettings(); delete modelsCache[p]; delete modelStatus[p]; });
-  $('#setOllamaUrl')?.addEventListener('change', e => { settings.ollamaUrl = e.target.value.trim() || DEFAULT_SETTINGS.ollamaUrl; saveSettings(); delete modelsCache[p]; delete modelStatus[p]; });
-  modelPicker($('#setModel'), $('#setModelAc'), () => p, v => { settings.models[p] = v; saveSettings(); });
-  $('#loadModels').onclick = async () => {
+    <p class="muted small" id="modelsInfo">Con tu API key puesta, aquí aparecen los modelos disponibles en tu cuenta.</p>`;
+  const sel = $('#setModel'), getP = () => p;
+  const reload = async (force) => {
     const info = $('#modelsInfo');
-    info.textContent = 'Cargando modelos…';
-    await ensureModels(p, true);
-    info.textContent = modelStatus[p] || `${(modelsCache[p] || []).length} modelos disponibles en tu cuenta.`;
-    $('#setModel').focus();
+    if (force) info.textContent = 'Cargando modelos…';
+    await loadModelSelect(sel, getP, force);
+    if (!$('#modelsInfo')) return;
+    info.textContent = modelStatus[p] || ((modelsCache[p] || []).length ? `${modelsCache[p].length} modelos disponibles en tu cuenta.` : 'Con tu API key puesta, aquí aparecen los modelos disponibles en tu cuenta.');
   };
+  const keyChanged = () => { saveSettings(); delete modelsCache[p]; delete modelStatus[p]; reload(true); };
+  $('#setKey')?.addEventListener('change', e => { settings.keys[p] = e.target.value.trim(); keyChanged(); });
+  $('#setOllamaUrl')?.addEventListener('change', e => { settings.ollamaUrl = e.target.value.trim() || DEFAULT_SETTINGS.ollamaUrl; keyChanged(); });
+  bindModelSelect(sel, getP);
+  $('#loadModels').onclick = () => reload(true);
+  reload(false);
 }
 function onSettingsClosed() {
   if (settings.tmdbKey !== tmdbKeyAtOpen) start();
@@ -1153,7 +1124,7 @@ function bind() {
   $('#btnReco').addEventListener('click', openReco);
   $('#recoGo').addEventListener('click', recommend);
   $('#recoProvider').addEventListener('change', e => { settings.provider = e.target.value; saveSettings(); renderRecoModelUI(); });
-  modelPicker($('#recoModel'), $('#recoModelAc'), () => settings.provider, v => { settings.models[settings.provider] = v; saveSettings(); toast('🤖 Modelo: ' + v, 'ok'); });
+  bindModelSelect($('#recoModel'), () => settings.provider, v => toast('🤖 Modelo: ' + v, 'ok'));
   $('#moodChips').addEventListener('click', e => {
     const c = e.target.closest('[data-mood]'); if (!c) return;
     const t = c.dataset.mood;
