@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>CineTeca</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="logo">🎬 Cine<span>Teca</span></div>
+  <div class="search">
+    <select id="searchMode" aria-label="Buscar por">
+      <option value="title">Título</option>
+      <option value="actor">Actor</option>
+      <option value="director">Director</option>
+      <option value="genre">Género</option>
+    </select>
+    <input id="searchInput" type="search" placeholder="Busca una película…" autocomplete="off" enterkeyhint="search">
+    <div class="ac" id="searchAc"></div>
+  </div>
+  <div class="top-actions">
+    <button class="btn primary" id="btnReco">✨ <span class="hide-sm">Recomiéndame</span></button>
+    <button class="btn icon" id="btnSync" title="Sincronización">☁️</button>
+    <button class="btn icon" id="btnSettings" title="Ajustes">⚙️</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-view="discover">🎞️ Descubrir</button>
+  <button class="tab" data-view="seen">👁 Vistas <span class="count" data-count="seen">0</span></button>
+  <button class="tab" data-view="like">👍 Me gustan <span class="count" data-count="like">0</span></button>
+  <button class="tab" data-view="dislike">👎 No me gustan <span class="count" data-count="dislike">0</span></button>
+  <button class="tab" data-view="later">🔖 Ver después <span class="count" data-count="later">0</span></button>
+</nav>
+
+<div class="layout">
+  <aside class="filters" id="filters">
+    <div class="filters-head">
+      <strong>Filtros</strong>
+      <div>
+        <button class="link" id="clearFilters">Limpiar</button>
+        <button class="btn icon close-filters" id="closeFilters" aria-label="Cerrar">✕</button>
+      </div>
+    </div>
+
+    <h4>Ordenar por</h4>
+    <select id="sort" class="input">
+      <option value="popularity.desc">Más populares</option>
+      <option value="vote_average.desc">Mejor valoradas</option>
+      <option value="primary_release_date.desc">Más recientes</option>
+      <option value="primary_release_date.asc">Más antiguas</option>
+      <option value="title.asc">Título A–Z</option>
+      <option value="added.desc" data-list-only>Marcadas recientemente</option>
+    </select>
+
+    <h4>Géneros</h4>
+    <div class="chips" id="genreChips"></div>
+
+    <h4>Año de estreno</h4>
+    <div class="row">
+      <input type="number" id="yearFrom" class="input" placeholder="Desde" min="1870" max="2100" inputmode="numeric">
+      <input type="number" id="yearTo" class="input" placeholder="Hasta" min="1870" max="2100" inputmode="numeric">
+    </div>
+    <div class="chips small" id="decadeChips"></div>
+
+    <h4>Director</h4>
+    <div class="ac-wrap">
+      <input id="directorInput" class="input" placeholder="Añadir director…" autocomplete="off">
+      <div class="ac" id="directorAc"></div>
+    </div>
+    <div class="chips" id="directorChips"></div>
+
+    <h4>Actor / Actriz</h4>
+    <div class="ac-wrap">
+      <input id="actorInput" class="input" placeholder="Añadir actor o actriz…" autocomplete="off">
+      <div class="ac" id="actorAc"></div>
+    </div>
+    <div class="chips" id="actorChips"></div>
+
+    <div id="showSection">
+      <h4>Mostrar</h4>
+      <label class="check"><input type="checkbox" id="hideSeen"> Ocultar las que ya he visto</label>
+      <label class="check"><input type="checkbox" id="hideDisliked"> Ocultar las que no me gustan</label>
+    </div>
+  </aside>
+  <div class="backdrop" id="filtersBackdrop"></div>
+
+  <main>
+    <div class="toolbar">
+      <button class="btn show-filters" id="btnFilters">⚙ Filtros <span class="count" id="filterCount" hidden></span></button>
+      <div class="active-chips" id="activeChips"></div>
+      <span class="result-info" id="resultInfo"></span>
+    </div>
+
+    <section id="setup" class="setup" hidden>
+      <h2>👋 Bienvenido a CineTeca</h2>
+      <p id="setupMsg">Para mostrar películas uso la API gratuita de <strong>TMDB</strong> (The Movie Database).</p>
+      <ol>
+        <li>Crea una cuenta gratis en <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a>.</li>
+        <li>Entra en <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Ajustes → API</a> y solicita una clave (uso personal).</li>
+        <li>Pega aquí la <em>Clave de la API</em> o el <em>Token de acceso de lectura</em>.</li>
+      </ol>
+      <div class="row">
+        <input id="setupKey" class="input" type="password" placeholder="Clave de TMDB" autocomplete="off">
+        <button class="btn primary" id="setupSave">Empezar</button>
+      </div>
+      <p class="muted small">¿Ya lo configuraste en otro dispositivo? Conecta <button class="link" id="setupSync">la sincronización con GitHub</button> y se cargará todo solo.</p>
+    </section>
+
+    <div class="grid" id="grid"></div>
+    <div id="empty" class="empty" hidden></div>
+    <div class="loader" id="loader" hidden><span class="spin"></span> Cargando…</div>
+    <div id="sentinel"></div>
+  </main>
+</div>
+
+<footer class="foot">
+  <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" height="12">
+  Esta aplicación usa la API de TMDB, pero no está avalada ni certificada por TMDB.
+</footer>
+
+<!-- Ficha de película -->
+<div class="modal" id="detailModal" role="dialog" aria-modal="true">
+  <div class="modal-box wide">
+    <button class="close" data-close aria-label="Cerrar">✕</button>
+    <div id="detailBody"></div>
+  </div>
+</div>
+
+<!-- Recomendador -->
+<div class="modal" id="recoModal" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <button class="close" data-close aria-label="Cerrar">✕</button>
+    <div class="pad">
+      <h2>✨ Recomiéndame una película</h2>
+      <div class="model-row">
+        <label>IA
+          <select id="recoProvider" class="input"></select>
+        </label>
+        <label class="grow">Modelo
+          <input id="recoModel" class="input" list="recoModelList" autocomplete="off">
+          <datalist id="recoModelList"></datalist>
+        </label>
+      </div>
+      <div id="recoKeyWarn" class="warn" hidden></div>
+
+      <label class="lbl" for="recoMood">¿Qué te apetece o cómo te sientes?</label>
+      <textarea id="recoMood" class="input" rows="2" placeholder="Ej: he tenido un día largo, quiero algo ligero que me haga reír…"></textarea>
+      <div class="chips" id="moodChips"></div>
+
+      <label class="lbl">Géneros que te apetecen <span class="muted">(opcional)</span></label>
+      <div class="chips small" id="recoGenreChips"></div>
+
+      <label class="lbl">¿Qué tipo de recomendación?</label>
+      <div class="seg" id="recoType">
+        <label><input type="radio" name="recoType" value="new" checked><span>🆕 Nueva</span></label>
+        <label><input type="radio" name="recoType" value="seen"><span>🔁 Una que ya vi</span></label>
+        <label><input type="radio" name="recoType" value="any"><span>🎲 Me da igual</span></label>
+      </div>
+
+      <label class="lbl">Basarse en</label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="recoUseLiked" checked> Las que me gustan (<span data-count="like">0</span>)</label>
+        <label class="check"><input type="checkbox" id="recoUseSeen" checked> Las que he visto (<span data-count="seen">0</span>)</label>
+        <label class="check"><input type="checkbox" id="recoUseLater" checked> Mi lista "Ver después" (<span data-count="later">0</span>)</label>
+      </div>
+
+      <button class="btn primary big" id="recoGo">✨ Recomiéndame una</button>
+      <div id="recoResult"></div>
+      <div id="recoHistory"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Ajustes -->
+<div class="modal" id="settingsModal" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <button class="close" data-close aria-label="Cerrar">✕</button>
+    <div class="pad">
+      <h2>⚙️ Ajustes</h2>
+
+      <section class="set">
+        <h3>🎞️ Catálogo (TMDB)</h3>
+        <label class="lbl" for="setTmdb">Clave API v3 o token de lectura v4</label>
+        <input id="setTmdb" class="input" type="password" autocomplete="off">
+        <p class="muted small">Gratis en <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.</p>
+      </section>
+
+      <section class="set">
+        <h3>🤖 Inteligencia artificial</h3>
+        <label class="lbl" for="setProvider">Proveedor por defecto</label>
+        <select id="setProvider" class="input"></select>
+        <div id="providerFields"></div>
+        <p class="muted small">Puedes guardar claves de varios proveedores y cambiar de IA desde el propio recomendador.</p>
+      </section>
+
+      <section class="set">
+        <h3>💾 Tus datos</h3>
+        <div class="row wrap">
+          <button class="btn" id="exportData">⬇️ Exportar copia</button>
+          <label class="btn">⬆️ Importar copia<input type="file" id="importData" accept="application/json" hidden></label>
+          <button class="btn danger" id="wipeData">🗑️ Borrar marcas</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Sincronización -->
+<div class="modal" id="syncModal" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <button class="close" data-close aria-label="Cerrar">✕</button>
+    <div class="pad">
+      <h2>☁️ Sincronización con GitHub</h2>
+      <p>Tus marcas, ajustes y claves se guardan en un archivo dentro de un <strong>repositorio privado</strong> de tu GitHub. Así lo tienes igual en el móvil y en el PC.</p>
+      <ol class="small">
+        <li>Crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">token de GitHub (fine-grained)</a>: acceso <em>solo</em> al repositorio de datos, permiso <em>Contents: Read and write</em>.</li>
+        <li>Pégalo aquí. En cada dispositivo nuevo solo tendrás que poner este token.</li>
+      </ol>
+      <label class="lbl" for="ghToken">Token de GitHub</label>
+      <input id="ghToken" class="input" type="password" autocomplete="off" placeholder="github_pat_…">
+      <div class="row">
+        <label class="grow"><span class="lbl">Repositorio (usuario/repo)</span>
+          <input id="ghRepo" class="input" placeholder="usuario/cineteca-data" autocomplete="off"></label>
+        <label><span class="lbl">Archivo</span>
+          <input id="ghPath" class="input" placeholder="cineteca-data.json" autocomplete="off"></label>
+      </div>
+      <div class="row wrap">
+        <button class="btn primary" id="ghConnect">Conectar y sincronizar</button>
+        <button class="btn" id="ghSyncNow">⟳ Sincronizar ahora</button>
+        <button class="btn danger" id="ghDisconnect">Desconectar este dispositivo</button>
+      </div>
+      <p id="ghStatus" class="muted small"></p>
+    </div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

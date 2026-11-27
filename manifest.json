@@ -1,0 +1,13 @@
+{
+  "name": "CineTeca",
+  "short_name": "CineTeca",
+  "description": "Tus películas: vistas, favoritas y recomendaciones con IA",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d0f14",
+  "theme_color": "#0d0f14",
+  "lang": "es",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
